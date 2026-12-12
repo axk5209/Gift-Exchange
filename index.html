@@ -197,7 +197,7 @@ let run=0;
 function go(id){document.querySelectorAll('.scene').forEach(s=>s.classList.toggle('on',s.id===id));}
 
 /* ---------- sound (Web Audio, on by default; browsers need one tap to start it) ---------- */
-let ac=null,out=null,mus=null,soundOn=true;
+let ac=null,out=null,mus=null,soundOn=true,musicWanted=true; // music plays only until the first tap on the gift
 try{
   ac=new (window.AudioContext||window.webkitAudioContext)();
   out=ac.createGain();out.connect(ac.destination);
@@ -245,11 +245,16 @@ function sched(){
   }
 }
 function startMusic(){
-  if(mTimer||!soundOn||!ac||ac.state!=='running')return;
+  if(mTimer||!musicWanted||!soundOn||!ac||ac.state!=='running')return;
   mus.gain.cancelScheduledValues(ac.currentTime);mus.gain.setValueAtTime(1,ac.currentTime);
   mStart=ac.currentTime+.15;mIdx=0;mLoop=0;sched();mTimer=setInterval(sched,100);
 }
 function stopMusic(){clearInterval(mTimer);mTimer=null;}
+function fadeMusic(){
+  musicWanted=false;clearInterval(mTimer);mTimer=null;
+  if(!mus)return;const g=mus.gain,t=ac.currentTime;
+  g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(0,t+.8);
+}
 function unlock(){
   if(!ac)return Promise.resolve();
   return ac.resume().then(()=>{if(soundOn)startMusic();}).catch(()=>{});
@@ -327,6 +332,7 @@ function startGift(){
 function tapBox(){
   if(opened)return;
   taps++;
+  if(taps===1)fadeMusic();
   const w=$('#boxWrap'),r=w.getBoundingClientRect();
   w.style.setProperty('--a',(taps*5)+'deg');
   w.className='';void w.offsetWidth;w.className='shake';
@@ -459,7 +465,7 @@ async function reveal(){
   }
 }
 $('#moreBtn').addEventListener('click',()=>{go('final');burst(W/2,H*.3,50,10);bell(784);bell(1047,.15);});
-$('#replay').addEventListener('click',()=>{run++;bits=[];resetTrack();go('intro');intro();});
+$('#replay').addEventListener('click',()=>{run++;musicWanted=true;startMusic();bits=[];resetTrack();go('intro');intro();});
 
 // If the browser allows autoplay, skip the "tap to begin" step.
 if(ac){const p=ac.resume().catch(()=>{});Promise.race([p,sleep(250)]).then(()=>{if(gated&&ac.state==='running'){startMusic();begin();}});}
