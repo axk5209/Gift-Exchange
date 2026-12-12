@@ -37,11 +37,16 @@ button.ghost{background:transparent;color:var(--ink);border:1.5px solid rgba(247
 .ch{display:inline-block;animation:ink .7s cubic-bezier(.2,.8,.2,1) backwards}
 @keyframes ink{from{opacity:0;transform:translateY(18px) scale(.8);filter:blur(6px)}}
 .tree{width:64px;height:64px;opacity:.9}
+#intro.gated #title{visibility:hidden}
+#begin{display:none}
+#intro.gated #begin{display:block}
+#intro.gated #hint1{display:none}
 </style>
-<section id="intro" class="scene on" aria-label="Greeting">
+<section id="intro" class="scene on gated" aria-label="Greeting">
   <svg class="tree" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4l4 8h-8z" fill="#f2c14e"/><path d="M32 12L14 36h10L10 54h44L40 36h10z" fill="#2f7d5b"/><rect x="28" y="54" width="8" height="6" fill="#8a5a1c"/><circle cx="26" cy="32" r="2.5" fill="#c8373a"/><circle cx="38" cy="42" r="2.5" fill="#f2c14e"/><circle cx="24" cy="47" r="2.5" fill="#f2c14e"/><circle cx="36" cy="26" r="2" fill="#ecd6a8"/></svg>
   <h1 id="title">Merry Christmas,<br>Tejas</h1>
   <p id="hint1" class="hint">Tap anywhere to open your gift</p>
+  <p id="begin" class="hint show">Tap anywhere to begin &#9834;</p>
 </section>
 
 <!-- 2. Gift box -->
@@ -179,7 +184,7 @@ button.ghost{background:transparent;color:var(--ink);border:1.5px solid rgba(247
 </section>
 
 <canvas id="fx" aria-hidden="true"></canvas>
-<button id="snd" class="ghost" aria-pressed="false">Sound off</button>
+<button id="snd" class="ghost" aria-pressed="true">Sound on</button>
 
 <script>
 {
@@ -191,24 +196,71 @@ let run=0;
 /* ---------- scenes ---------- */
 function go(id){document.querySelectorAll('.scene').forEach(s=>s.classList.toggle('on',s.id===id));}
 
-/* ---------- sound (Web Audio, off by default) ---------- */
-let ac=null,soundOn=false;
-function tone(f,t,d,type,v){
-  if(!soundOn||!ac)return;
-  const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t;
+/* ---------- sound (Web Audio, on by default; browsers need one tap to start it) ---------- */
+let ac=null,out=null,mus=null,soundOn=true;
+try{
+  ac=new (window.AudioContext||window.webkitAudioContext)();
+  out=ac.createGain();out.connect(ac.destination);
+  mus=ac.createGain();mus.connect(out);
+  if(navigator.audioSession)navigator.audioSession.type='playback'; // iOS: play even with the ringer on silent
+}catch(e){ac=null;}
+function tone(f,t,d,type,v,dest,at){
+  if(!soundOn||!ac||ac.state!=='running')return;
+  const o=ac.createOscillator(),g=ac.createGain(),s=(at||ac.currentTime)+t;
   o.type=type||'sine';o.frequency.value=f;
   g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(v||.16,s+.01);g.gain.exponentialRampToValueAtTime(.001,s+d);
-  o.connect(g).connect(ac.destination);o.start(s);o.stop(s+d+.05);
+  o.connect(g).connect(dest||out);o.start(s);o.stop(s+d+.05);
 }
 function bell(f,t){t=t||0;tone(f,t,1.1,'sine',.16);tone(f*2,t,.5,'sine',.05);}
-function jingle(){const E=659,G=784,C=523,D=587;[[E,0],[E,.22],[E,.44],[E,.88],[E,1.1],[E,1.32],[E,1.76],[G,1.98],[C,2.2],[D,2.42],[E,2.64]].forEach(([f,t])=>bell(f,t));}
-function womp(){[392,370,349,330].forEach((f,i)=>tone(f,i*.42,i===3?.9:.45,'triangle',.14));}
+function duck(sec){
+  if(!mus)return;const g=mus.gain,t=ac.currentTime;
+  g.cancelScheduledValues(t);g.setTargetAtTime(.2,t,.08);g.setTargetAtTime(1,t+sec,.5);
+}
+function jingle(){duck(3.4);const E=659,G=784,C=523,D=587;[[E,0],[E,.22],[E,.44],[E,.88],[E,1.1],[E,1.32],[E,1.76],[G,1.98],[C,2.2],[D,2.42],[E,2.64]].forEach(([f,t])=>bell(f,t));}
+function womp(){duck(2.2);[392,370,349,330].forEach((f,i)=>tone(f,i*.42,i===3?.9:.45,'triangle',.14));}
+
+/* music box loop: "We Wish You a Merry Christmas" (traditional) */
+const hz=n=>{const m=n.match(/([A-G])(#?)(\d)/);return 440*2**((12*(+m[3]+1)+{C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1]]+(m[2]?1:0)-69)/12);};
+const BEAT=.42,EV=[];let LOOPB=0;
+'D4:1 G4:1 G4:.5 A4:.5 G4:.5 F#4:.5 E4:1 E4:1 E4:1 A4:1 A4:.5 B4:.5 A4:.5 G4:.5 F#4:1 D4:1 D4:1 B4:1 B4:.5 C5:.5 B4:.5 A4:.5 G4:1 E4:1 D4:.5 D4:.5 E4:1 A4:1 F#4:1 G4:2 D4:1 G4:1 G4:1 G4:1 F#4:2 F#4:1 G4:1 F#4:1 E4:1 D4:2 A4:1 B4:1 A4:1 G4:1 D5:1 D4:1 D4:.5 D4:.5 E4:1 A4:1 F#4:1 G4:2'
+  .split(' ').forEach(x=>{const[n,d]=x.split(':');EV.push({t:LOOPB,f:hz(n),d:+d,m:1});LOOPB+=+d;});
+LOOPB+=1; // the pickup note of the next loop fills the last beat
+['G2','C3','A2','D3','B2','E3','C3','G2','G2','D3','D3','G2','E3','D3','C3','G2'].forEach((n,k)=>{
+  const b=1+k*3,f=hz(n);EV.push({t:b,f,d:1,m:0,v:.09},{t:b+1,f:f*1.5,d:.8,m:0,v:.04},{t:b+2,f:f*1.5,d:.8,m:0,v:.04});
+});
+EV.sort((a,b)=>a.t-b.t);
+let mTimer=null,mStart=0,mIdx=0,mLoop=0;
+function playEv(e,at){
+  if(e.m){const d=Math.max(.6,e.d*BEAT*1.6);tone(e.f,0,d,'sine',.07,mus,at);tone(e.f*2,0,d*.45,'sine',.02,mus,at);tone(e.f*3,0,d*.25,'triangle',.008,mus,at);}
+  else tone(e.f,0,e.d*BEAT*1.2,'triangle',e.v,mus,at);
+}
+function sched(){
+  if(!ac||ac.state!=='running')return;
+  const now=ac.currentTime;
+  for(;;){
+    const e=EV[mIdx],at=mStart+(mLoop*LOOPB+e.t)*BEAT;
+    if(at>now+.4)break;
+    if(at>now-.05)playEv(e,at);
+    if(++mIdx===EV.length){mIdx=0;mLoop++;}
+  }
+}
+function startMusic(){
+  if(mTimer||!soundOn||!ac||ac.state!=='running')return;
+  mus.gain.cancelScheduledValues(ac.currentTime);mus.gain.setValueAtTime(1,ac.currentTime);
+  mStart=ac.currentTime+.15;mIdx=0;mLoop=0;sched();mTimer=setInterval(sched,100);
+}
+function stopMusic(){clearInterval(mTimer);mTimer=null;}
+function unlock(){
+  if(!ac)return Promise.resolve();
+  return ac.resume().then(()=>{if(soundOn)startMusic();}).catch(()=>{});
+}
+['pointerdown','touchend','click','keydown'].forEach(ev=>addEventListener(ev,unlock,{capture:true,passive:true}));
+document.addEventListener('visibilitychange',()=>{if(!ac)return;if(document.hidden)ac.suspend();else if(soundOn)ac.resume();});
 $('#snd').addEventListener('click',()=>{
   soundOn=!soundOn;
-  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();}catch(e){soundOn=false;}
   $('#snd').textContent=soundOn?'Sound on':'Sound off';
   $('#snd').setAttribute('aria-pressed',soundOn);
-  if(soundOn)bell(784);
+  if(soundOn){unlock().then(()=>bell(784));}else{stopMusic();}
 });
 
 /* ---------- snow + confetti canvas ---------- */
@@ -256,7 +308,9 @@ function intro(){
   const my=run;
   setTimeout(()=>{if(my!==run)return;introReady=true;$('#hint1').classList.add('show');},RM?300:i*50+500);
 }
-$('#intro').addEventListener('click',()=>{if(introReady){introReady=false;startGift();}});
+let gated=true;
+function begin(){gated=false;$('#intro').classList.remove('gated');intro();}
+$('#intro').addEventListener('click',()=>{if(gated){unlock();begin();}else if(introReady){introReady=false;startGift();}});
 
 /* ---------- 2. gift ---------- */
 let taps=0,opened=false;
@@ -407,7 +461,9 @@ async function reveal(){
 $('#moreBtn').addEventListener('click',()=>{go('final');burst(W/2,H*.3,50,10);bell(784);bell(1047,.15);});
 $('#replay').addEventListener('click',()=>{run++;bits=[];resetTrack();go('intro');intro();});
 
-intro();
+// If the browser allows autoplay, skip the "tap to begin" step.
+if(ac){const p=ac.resume().catch(()=>{});Promise.race([p,sleep(250)]).then(()=>{if(gated&&ac.state==='running'){startMusic();begin();}});}
+else begin();
 }
 </script>
 </body>
